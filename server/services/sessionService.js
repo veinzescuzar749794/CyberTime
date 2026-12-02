@@ -2,9 +2,7 @@ export function toPublicUser(user) {
   return {
     id: user.id,
     username: user.username,
-    studentId: user.student_id ?? null,
-    email: user.email ?? null,
-    fullName: user.full_name ?? null,
+    studentId: user.student_id,
     role: user.role,
     balance: Number(user.balance),
   };

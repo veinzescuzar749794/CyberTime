@@ -3,22 +3,21 @@ import { ErrorMessage, SuccessMessage } from '../components/Feedback.jsx';
 import OverviewPage from './OverviewPage.jsx';
 import MemberRegistrationPage from './MemberRegistrationPage.jsx';
 import MemberAccountsPage from './MemberAccountsPage.jsx';
-import ProfileSecurityPage from './ProfileSecurityPage.jsx';
 
-export default function DashboardPage({ user, users, view, setView, error, setError, notice, setNotice, onCreateMember, onRefresh, onTopUp, onLogout, onSaveProfile, onChangePassword }) {
-  const isStaff=['CASHIER','ADMIN'].includes(user.role);
-  const title=view==='register'?'Register a member':view==='accounts'?'Member accounts':view==='profile'?'Profile & Security':`Good day, ${user.username}`;
-  return <div className="app"><aside className="sidebar"><Brand subtitle="CAFE MANAGEMENT"/><div className="sectionlabel">YOUR WORKSPACE</div><nav className="sidebar-nav" aria-label="Workspace">
-    <button aria-current={view==='overview'?'page':undefined} className={view==='overview'?'nav active':'nav'} onClick={()=>setView('overview')}><span className="nav-index">01</span><span>Overview</span></button>
-    <button aria-current={view==='profile'?'page':undefined} className={view==='profile'?'nav active':'nav'} onClick={()=>setView('profile')}><span className="nav-index">02</span><span>Profile & Security</span></button>
-    {isStaff&&<><button aria-current={view==='accounts'?'page':undefined} className={view==='accounts'?'nav active':'nav'} onClick={()=>setView('accounts')}><span className="nav-index">03</span><span>Member accounts</span></button><button aria-current={view==='register'?'page':undefined} className={view==='register'?'nav active':'nav'} onClick={()=>setView('register')}><span className="nav-index">04</span><span>Register member</span></button></>}
-    </nav>
-    <div className="sidebottom"><div className="avatar">{user.username[0].toUpperCase()}</div><div className="who"><b>{user.username}</b><span>{user.role}</span></div><button className="logout" onClick={onLogout} title="Sign out">{'\u21aa'}</button></div>
-  </aside><main className="content"><header><div><div className="eyebrow">{user.role==='PATRON'?'MEMBER PORTAL':'STAFF CONSOLE'}</div><h1>{title}</h1></div><div className="pill"><i/> {user.role}</div></header>
-    <ErrorMessage onClose={()=>setError('')}>{error}</ErrorMessage><SuccessMessage onClose={()=>setNotice('')}>{notice}</SuccessMessage>
-    {view==='overview'&&<OverviewPage user={user} isStaff={isStaff} openView={setView} refreshMembers={onRefresh}/>}
-    {view==='register'&&isStaff&&<MemberRegistrationPage onCreate={onCreateMember}/>}
-    {view==='accounts'&&isStaff&&<MemberAccountsPage users={users} onRefresh={onRefresh} onTopUp={onTopUp}/>}
-    {view==='profile'&&<ProfileSecurityPage user={user} onSaveProfile={onSaveProfile} onChangePassword={onChangePassword}/>}
-  </main></div>;
+export default function DashboardPage({ user, users, view, setView, error, setError, notice, setNotice, onCreateMember, onRefresh, onTopUp, onLogout }) {
+  const isStaff = ['CASHIER', 'ADMIN'].includes(user.role);
+  const title = view==='register' ? 'Register a member' : view==='accounts' ? 'Member accounts' : `Good day, ${user.username}`;
+  return <div className="app">
+    <aside className="sidebar"><Brand subtitle="CAFE MANAGEMENT"/><div className="sectionlabel">WORKSPACE</div>
+      <button className={view==='overview'?'nav active':'nav'} onClick={()=>setView('overview')}>? Overview</button>
+      {isStaff&&<><button className={view==='accounts'?'nav active':'nav'} onClick={()=>setView('accounts')}>? Member accounts</button><button className={view==='register'?'nav active':'nav'} onClick={()=>setView('register')}>+ Register member</button></>}
+      <div className="sidebottom"><div className="avatar">{user.username[0].toUpperCase()}</div><div className="who"><b>{user.username}</b><span>{user.role}</span></div><button className="logout" onClick={onLogout} title="Sign out">?</button></div>
+    </aside>
+    <main className="content"><header><div><div className="eyebrow">{user.role==='PATRON'?'MEMBER PORTAL':'STAFF CONSOLE'}</div><h1>{title}</h1></div><div className="pill"><i/> {user.role}</div></header>
+      <ErrorMessage onClose={()=>setError('')}>{error}</ErrorMessage><SuccessMessage onClose={()=>setNotice('')}>{notice}</SuccessMessage>
+      {view==='overview'&&<OverviewPage user={user} isStaff={isStaff} openView={setView} refreshMembers={onRefresh}/>}
+      {view==='register'&&isStaff&&<MemberRegistrationPage onCreate={onCreateMember}/>}
+      {view==='accounts'&&isStaff&&<MemberAccountsPage users={users} onRefresh={onRefresh} onTopUp={onTopUp}/>}
+    </main>
+  </div>;
 }
