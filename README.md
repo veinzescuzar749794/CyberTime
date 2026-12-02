@@ -9,12 +9,13 @@ CyberTime is the account and member-management foundation for the approved Inter
 - Cashier/admin registration of patrons with optional initial cash deposits.
 - Username or Student ID login, BCrypt password hashing, PostgreSQL-backed sessions, secure cookies, logout, and backend role checks.
 - Profile viewing and editing for the signed-in account only.
+- Patron dashboard with the latest ten recorded cash top-ups.
 - Password changes that require the current password, validate confirmation, hash the new password, and end active sessions.
 - Forgot-password email recovery using a random, hashed, single-use token with a 30-minute expiry. Requests are rate-limited to five per 15 minutes.
 
 ## Setup
 
-Requirements: Node.js 20+, npm, and PostgreSQL 15+ (local PostgreSQL or Supabase). Copy `.env.example` to `.env`, then set `DATABASE_URL`, a long random `SESSION_SECRET`, and the SMTP settings below. Run `server/schema.sql` in the Supabase SQL Editor or with `psql`; the script adds the Increment 2 columns and reset-token table to an existing Increment 1 database. The server creates the PostgreSQL session table at startup.
+Requirements: Node.js 20+, npm, and PostgreSQL 15+ (local PostgreSQL or Supabase). Copy `.env.example` to `.env`, then set `DATABASE_URL`, a long random `SESSION_SECRET`, and the SMTP settings below. Run `server/schema.sql` in the Supabase SQL Editor or with `psql`; the script adds the Increment 2 columns and reset-token table to an existing Increment 1 database, creates the PostgreSQL session table, enables RLS, and removes `anon`/`authenticated` access from sensitive tables. CyberTime's API accesses them through its private PostgreSQL connection.
 
 ```powershell
 Copy-Item .env.example .env
@@ -24,6 +25,13 @@ npm run dev
 ```
 
 Open http://localhost:5173. Vite proxies `/api` requests to the API on port 8080.
+
+Run the validation tests and production frontend build:
+
+```powershell
+npm test
+npm run build
+```
 
 ### SMTP for password recovery
 
@@ -50,7 +58,7 @@ Have staff set an email for existing patron records before those members need em
 
 - `POST /api/auth/register`, `POST /api/auth/login`, `GET /api/auth/me`, `POST /api/auth/logout`
 - `POST /api/auth/forgot-password`, `POST /api/auth/reset-password`
-- `GET /api/profile`, `PUT /api/profile`, `PUT /api/profile/password`
+- `GET /api/profile`, `GET /api/profile/transactions`, `PUT /api/profile`, `PUT /api/profile/password`
 - `GET /api/users`, `POST /api/users`, `POST /api/users/:id/topups` (cashier/admin only)
 
 ## Project structure

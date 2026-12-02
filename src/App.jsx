@@ -15,7 +15,7 @@ export default function App() {
   useEffect(()=>{getCurrentUser().then(({user:current})=>setUser(current)).catch(()=>{});},[]);
   useEffect(()=>{if(user&&['CASHIER','ADMIN'].includes(user.role))refreshMembers().catch(e=>setError(e.message));},[user?.id]);
   useEffect(()=>{if(user&&view==='profile')getProfile().then(setUser).catch(e=>setError(e.message));},[user?.id,view]);
-  async function authenticate({mode,identifier,username,studentId,email,password}){const result=mode==='register'?await signUp(username,studentId,email,password):await signIn(identifier,password);setUser(result.user);setView('overview');setAuthMessage('')}
+  async function authenticate({mode,identifier,username,studentId,email,password,confirmPassword}){const result=mode==='register'?await signUp(username,studentId,email,password,confirmPassword):await signIn(identifier,password);setUser(result.user);setView('overview');setAuthMessage('')}
   async function saveOwnProfile(profile){const updated=await saveProfile(profile);setUser(updated)}
   async function changeOwnPassword(current,next,confirm){const result=await updatePassword(current,next,confirm);setAuthMessage(result.message);setUser(null);setUsers([]);setView('overview');return result}
   async function registerMember(event){event.preventDefault();setError('');setNotice('');const f=new FormData(event.currentTarget);try{await createMember({username:f.get('username'),studentId:f.get('studentId'),email:f.get('email'),fullName:f.get('fullName'),password:f.get('password'),initialDeposit:Number(f.get('initialDeposit')||0),role:'PATRON'});event.currentTarget.reset();setNotice('Patron account created.');await refreshMembers()}catch(e){setError(e.message)}}

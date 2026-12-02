@@ -4,17 +4,18 @@ import { pool } from '../db/pool.js';
 import { config } from '../config/env.js';
 import { sendPasswordResetEmail } from '../services/mailService.js';
 import { toPublicUser, regenerateLoginSession } from '../services/sessionService.js';
+import { validPassword } from '../utils/passwordValidation.js';
 
 const resetTokenHash = (token) => createHash('sha256').update(token).digest('hex');
 const validEmail = (email) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 
 export async function register(req, res) {
-  const { username, studentId, password, email } = req.body || {};
+  const { username, studentId, password, confirmPassword, email } = req.body || {};
   const name = typeof username === 'string' ? username.trim() : '';
   const student = typeof studentId === 'string' ? studentId.trim() : '';
   const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
-  if (name.length < 3 || name.length > 40 || typeof password !== 'string' || password.length < 8 || Buffer.byteLength(password, 'utf8') > 72 || !validEmail(normalizedEmail)) {
-    return res.status(400).json({ error: 'Enter a username (3–40 characters), valid email address, and password (8–72 characters).' });
+  if (name.length < 3 || name.length > 40 || !validPassword(password) || (typeof confirmPassword === 'string' && password !== confirmPassword) || !validEmail(normalizedEmail)) {
+    return res.status(400).json({ error: 'Enter a username (3-40 characters), valid email address, and matching password (8-72 characters).' });
   }
   try {
     const passwordHash = await bcrypt.hash(password, 12);
@@ -32,7 +33,9 @@ export async function register(req, res) {
 
 export async function login(req, res) {
   const { identifier, password } = req.body || {};
-  if (!identifier || !password) return res.status(400).json({ error: 'Enter your username or student ID and password.' });
+  if (typeof identifier !== 'string' || !identifier.trim() || typeof password !== 'string') {
+    return res.status(400).json({ error: 'Enter your username or student ID and password.' });
+  }
   try {
     const { rows } = await pool.query(
       'SELECT * FROM users WHERE lower(username) = lower($1) OR lower(student_id) = lower($1) LIMIT 1',
@@ -82,7 +85,7 @@ export async function requestPasswordReset(req, res) {
 export async function resetPassword(req, res) {
   const { token, password, confirmPassword } = req.body || {};
   if (typeof token !== 'string' || token.length < 32) return res.status(400).json({ error: 'This reset link is invalid or expired. Request a new one.' });
-  if (typeof password !== 'string' || password.length < 8 || Buffer.byteLength(password, 'utf8') > 72 || password !== confirmPassword) {
+  if (!validPassword(password) || password !== confirmPassword) {
     return res.status(400).json({ error: 'Enter matching passwords between 8 and 72 characters.' });
   }
 
@@ -91,7 +94,13 @@ export async function resetPassword(req, res) {
     await client.query('BEGIN');
     const tokenHash = resetTokenHash(token);
     const result = await client.query(
-      'SELECT id, user_id FROM password_reset_tokens WHERE token_hash = $1 AND used_at IS NULL AND expires_at > now() FOR UPDATE',
+      `SELECT reset_tokens.id, reset_tokens.user_id, users.password_hash
+       FROM password_reset_tokens reset_tokens
+       JOIN users ON users.id = reset_tokens.user_id
+       WHERE reset_tokens.token_hash = $1
+         AND reset_tokens.used_at IS NULL
+         AND reset_tokens.expires_at > now()
+       FOR UPDATE OF reset_tokens`,
       [tokenHash],
     );
     if (!result.rowCount) {
@@ -99,6 +108,10 @@ export async function resetPassword(req, res) {
       return res.status(400).json({ error: 'This reset link is invalid, expired, or already used. Request a new one.' });
     }
     const reset = result.rows[0];
+    if (await bcrypt.compare(password, reset.password_hash)) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ error: 'Choose a new password different from your current password.' });
+    }
     const passwordHash = await bcrypt.hash(password, 12);
     await client.query('UPDATE users SET password_hash = $1 WHERE id = $2', [passwordHash, reset.user_id]);
     await client.query('UPDATE password_reset_tokens SET used_at = now() WHERE id = $1', [reset.id]);

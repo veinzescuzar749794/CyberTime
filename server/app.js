@@ -15,7 +15,7 @@ const PgStore = connectPg(session);
 app.use(cors({ origin: config.clientOrigin, credentials: true }));
 app.use(express.json());
 app.use(session({
-  store: new PgStore({ pool, createTableIfMissing: true }),
+  store: new PgStore({ pool, createTableIfMissing: false }),
   secret: config.sessionSecret,
   resave: false,
   saveUninitialized: false,

@@ -1,6 +1,7 @@
 import bcrypt from 'bcryptjs';
 import { pool } from '../db/pool.js';
 import { toPublicUser } from '../services/sessionService.js';
+import { validPassword } from '../utils/passwordValidation.js';
 
 const roles = ['PATRON', 'CASHIER', 'ADMIN'];
 const validEmail = (email) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
@@ -10,7 +11,7 @@ export async function createAccount(req, res) {
   const name = typeof username === 'string' ? username.trim() : '';
   const normalizedEmail = typeof email === 'string' && email.trim() ? email.trim().toLowerCase() : null;
   const deposit = Number(initialDeposit);
-  if (name.length < 3 || name.length > 40 || typeof password !== 'string' || password.length < 8 || Buffer.byteLength(password, 'utf8') > 72 || !Number.isFinite(deposit) || deposit < 0 || !roles.includes(role) || (normalizedEmail && !validEmail(normalizedEmail))) {
+  if (name.length < 3 || name.length > 40 || !validPassword(password) || !Number.isFinite(deposit) || deposit < 0 || !roles.includes(role) || (normalizedEmail && !validEmail(normalizedEmail))) {
     return res.status(400).json({ error: 'Provide a valid username, password, optional email, role, and non-negative initial deposit.' });
   }
   if (role === 'ADMIN' && req.session.user.role !== 'ADMIN') return res.status(403).json({ error: 'Only an admin can create another admin.' });

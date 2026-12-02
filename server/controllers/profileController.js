@@ -1,6 +1,7 @@
 import bcrypt from 'bcryptjs';
 import { pool } from '../db/pool.js';
 import { toPublicUser } from '../services/sessionService.js';
+import { validPassword } from '../utils/passwordValidation.js';
 
 const validEmail = (email) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 
@@ -11,6 +12,25 @@ export async function getProfile(req, res) {
   );
   if (!rows[0]) return res.status(404).json({ error: 'Account not found.' });
   res.json({ profile: toPublicUser(rows[0]) });
+}
+
+export async function getRecentTransactions(req, res) {
+  const { rows } = await pool.query(
+    `SELECT id, amount, payment_method, created_at
+     FROM transactions
+     WHERE user_id = $1
+     ORDER BY created_at DESC, id DESC
+     LIMIT 10`,
+    [req.session.user.id],
+  );
+  res.json({
+    transactions: rows.map((row) => ({
+      id: row.id,
+      amount: Number(row.amount),
+      paymentMethod: row.payment_method,
+      createdAt: row.created_at,
+    })),
+  });
 }
 
 export async function updateProfile(req, res) {
@@ -43,7 +63,7 @@ export async function updateProfile(req, res) {
 
 export async function changePassword(req, res) {
   const { currentPassword, newPassword, confirmPassword } = req.body || {};
-  if (typeof currentPassword !== 'string' || typeof newPassword !== 'string' || newPassword.length < 8 || Buffer.byteLength(newPassword, 'utf8') > 72 || newPassword !== confirmPassword) {
+  if (typeof currentPassword !== 'string' || !validPassword(newPassword) || newPassword !== confirmPassword) {
     return res.status(400).json({ error: 'Enter your current password and matching new passwords between 8 and 72 characters.' });
   }
   try {
