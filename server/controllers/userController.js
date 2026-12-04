@@ -2,6 +2,7 @@ import bcrypt from 'bcryptjs';
 import { pool } from '../db/pool.js';
 import { toPublicUser } from '../services/sessionService.js';
 import { validPassword } from '../utils/passwordValidation.js';
+import { isPositiveId, moneyFromCents, parseMoneyCents } from '../utils/billing.js';
 
 const roles = ['PATRON', 'CASHIER', 'ADMIN'];
 const validEmail = (email) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
@@ -10,15 +11,16 @@ export async function createAccount(req, res) {
   const { username, studentId, email, fullName, password, initialDeposit = 0, role = 'PATRON' } = req.body || {};
   const name = typeof username === 'string' ? username.trim() : '';
   const normalizedEmail = typeof email === 'string' && email.trim() ? email.trim().toLowerCase() : null;
-  const deposit = Number(initialDeposit);
-  if (name.length < 3 || name.length > 40 || !validPassword(password) || !Number.isFinite(deposit) || deposit < 0 || !roles.includes(role) || (normalizedEmail && !validEmail(normalizedEmail))) {
+  const depositCents = parseMoneyCents(initialDeposit);
+  if (name.length < 3 || name.length > 40 || !validPassword(password) || depositCents === null || !roles.includes(role) || (normalizedEmail && !validEmail(normalizedEmail))) {
     return res.status(400).json({ error: 'Provide a valid username, password, optional email, role, and non-negative initial deposit.' });
   }
   if (role === 'ADMIN' && req.session.user.role !== 'ADMIN') return res.status(403).json({ error: 'Only an admin can create another admin.' });
-  if (role !== 'PATRON' && deposit !== 0) return res.status(400).json({ error: 'Staff accounts cannot receive a patron balance.' });
+  if (role !== 'PATRON' && depositCents !== 0) return res.status(400).json({ error: 'Staff accounts cannot receive a patron balance.' });
 
   const client = await pool.connect();
   try {
+    const deposit = moneyFromCents(depositCents);
     const passwordHash = await bcrypt.hash(password, 12);
     await client.query('BEGIN');
     const { rows } = await client.query(
@@ -45,8 +47,10 @@ export async function listAccounts(_req, res) {
 }
 
 export async function recordCashTopUp(req, res) {
-  const amount = Number(req.body?.amount);
-  if (!Number.isFinite(amount) || amount <= 0) return res.status(400).json({ error: 'Enter a top-up amount greater than zero.' });
+  if (!isPositiveId(req.params.id)) return res.status(400).json({ error: 'Invalid patron account ID.' });
+  const amountCents = parseMoneyCents(req.body?.amount);
+  if (!amountCents || amountCents <= 0) return res.status(400).json({ error: 'Enter a valid top-up amount greater than zero.' });
+  const amount = moneyFromCents(amountCents);
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -55,7 +59,7 @@ export async function recordCashTopUp(req, res) {
       await client.query('ROLLBACK');
       return res.status(404).json({ error: 'Patron account not found.' });
     }
-    await client.query("INSERT INTO transactions(user_id,amount,payment_method,created_by) VALUES($1,$2,'CASH',$3)", [req.params.id, amount, req.session.user.id]);
+    await client.query("INSERT INTO transactions(user_id,amount,payment_method,created_by,direction,entry_type) VALUES($1,$2,'CASH',$3,'CREDIT','TOP_UP')", [req.params.id, amount, req.session.user.id]);
     await client.query('COMMIT');
     res.json({ user: toPublicUser(result.rows[0]) });
   } catch (error) {

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { getCurrentUser, requestPasswordReset, signIn, signOut, signUp, submitPasswordReset } from './api/auth.js';
 import { addCashTopUp, createMember, listMembers } from './api/members.js';
 import { getProfile, saveProfile, updatePassword } from './api/profile.js';
@@ -17,6 +17,7 @@ export default function App() {
   useEffect(()=>{if(user&&view==='profile')getProfile().then(setUser).catch(e=>setError(e.message));},[user?.id,view]);
   async function authenticate({mode,identifier,username,studentId,email,password,confirmPassword}){const result=mode==='register'?await signUp(username,studentId,email,password,confirmPassword):await signIn(identifier,password);setUser(result.user);setView('overview');setAuthMessage('')}
   async function saveOwnProfile(profile){const updated=await saveProfile(profile);setUser(updated)}
+  const updateOwnBalance=useCallback((balance)=>setUser((current)=>current&&current.balance!==balance?{...current,balance}:current),[]);
   async function changeOwnPassword(current,next,confirm){const result=await updatePassword(current,next,confirm);setAuthMessage(result.message);setUser(null);setUsers([]);setView('overview');return result}
   async function registerMember(event){event.preventDefault();setError('');setNotice('');const f=new FormData(event.currentTarget);try{await createMember({username:f.get('username'),studentId:f.get('studentId'),email:f.get('email'),fullName:f.get('fullName'),password:f.get('password'),initialDeposit:Number(f.get('initialDeposit')||0),role:'PATRON'});event.currentTarget.reset();setNotice('Patron account created.');await refreshMembers()}catch(e){setError(e.message)}}
   async function topUp(memberId){const amount=window.prompt('Cash top-up amount (PHP):');if(amount===null)return;try{await addCashTopUp(memberId,Number(amount));setNotice('Cash top-up recorded.');await refreshMembers()}catch(e){setError(e.message)}}
@@ -25,5 +26,5 @@ export default function App() {
   function cancelReset(){window.history.replaceState({},'',window.location.pathname);setResetToken(null)}
   if(resetToken)return <ResetPasswordPage token={resetToken} onComplete={completeReset} onBack={cancelReset}/>;
   if(!user)return <AuthPage onSubmit={authenticate} onForgot={requestPasswordReset} initialMessage={authMessage} initialMode={authStartMode}/>;
-  return <DashboardPage user={user} users={users} view={view} setView={setView} error={error} setError={setError} notice={notice} setNotice={setNotice} onCreateMember={registerMember} onRefresh={refreshMembers} onTopUp={topUp} onLogout={logout} onSaveProfile={saveOwnProfile} onChangePassword={changeOwnPassword}/>;
+  return <DashboardPage user={user} users={users} view={view} setView={setView} error={error} setError={setError} notice={notice} setNotice={setNotice} onCreateMember={registerMember} onRefresh={refreshMembers} onTopUp={topUp} onLogout={logout} onSaveProfile={saveOwnProfile} onChangePassword={changeOwnPassword} onBalanceChange={updateOwnBalance}/>;
 }

@@ -16,7 +16,7 @@ export async function getProfile(req, res) {
 
 export async function getRecentTransactions(req, res) {
   const { rows } = await pool.query(
-    `SELECT id, amount, payment_method, created_at
+    `SELECT id, amount, payment_method, direction, entry_type, created_at
      FROM transactions
      WHERE user_id = $1
      ORDER BY created_at DESC, id DESC
@@ -28,6 +28,8 @@ export async function getRecentTransactions(req, res) {
       id: row.id,
       amount: Number(row.amount),
       paymentMethod: row.payment_method,
+      direction: row.direction,
+      entryType: row.entry_type,
       createdAt: row.created_at,
     })),
   });
