@@ -5,13 +5,18 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
 }
 
 const smtpPort = Number(process.env.SMTP_PORT) || 587;
+const clientOrigin = process.env.CLIENT_ORIGIN || 'http://localhost:5173';
+if (clientOrigin === '*') {
+  throw new Error('CLIENT_ORIGIN must be a specific frontend origin; wildcard CORS is not allowed.');
+}
+
 export const config = {
   port: Number(process.env.PORT) || 8080,
   databaseUrl: process.env.DATABASE_URL,
   databaseSsl: process.env.PGSSL === 'true',
   sessionSecret: process.env.SESSION_SECRET || 'local-development-secret-change-me',
-  clientOrigin: process.env.CLIENT_ORIGIN || 'http://localhost:5173',
-  appOrigin: process.env.APP_ORIGIN || process.env.CLIENT_ORIGIN || 'http://localhost:5173',
+  clientOrigin,
+  appOrigin: process.env.APP_ORIGIN || clientOrigin,
   isProduction: process.env.NODE_ENV === 'production',
   smtp: {
     host: process.env.SMTP_HOST,

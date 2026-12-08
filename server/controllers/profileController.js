@@ -4,9 +4,10 @@ import { toPublicUser } from '../services/sessionService.js';
 import { validPassword } from '../utils/passwordValidation.js';
 
 const validEmail = (email) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+const databaseFor = (req) => req.app.locals.database || pool;
 
 export async function getProfile(req, res) {
-  const { rows } = await pool.query(
+  const { rows } = await databaseFor(req).query(
     'SELECT id, username, student_id, email, full_name, role, balance, created_at FROM users WHERE id = $1',
     [req.session.user.id],
   );
@@ -15,7 +16,7 @@ export async function getProfile(req, res) {
 }
 
 export async function getRecentTransactions(req, res) {
-  const { rows } = await pool.query(
+  const { rows } = await databaseFor(req).query(
     `SELECT id, amount, payment_method, direction, entry_type, created_at
      FROM transactions
      WHERE user_id = $1
@@ -45,7 +46,7 @@ export async function updateProfile(req, res) {
     return res.status(400).json({ error: 'Check the username, email, Student ID, and name fields.' });
   }
   try {
-    const { rows } = await pool.query(
+    const { rows } = await databaseFor(req).query(
       'UPDATE users SET username=$1, student_id=$2, email=$3, full_name=$4 WHERE id=$5 RETURNING id, username, student_id, email, full_name, role, balance, created_at',
       [name, student || null, normalizedEmail, full || null, req.session.user.id],
     );
@@ -69,12 +70,13 @@ export async function changePassword(req, res) {
     return res.status(400).json({ error: 'Enter your current password and matching new passwords between 8 and 72 characters.' });
   }
   try {
-    const { rows } = await pool.query('SELECT password_hash FROM users WHERE id=$1', [req.session.user.id]);
+    const database = databaseFor(req);
+    const { rows } = await database.query('SELECT password_hash FROM users WHERE id=$1', [req.session.user.id]);
     if (!rows[0] || !await bcrypt.compare(currentPassword, rows[0].password_hash)) return res.status(400).json({ error: 'Your current password is incorrect.' });
     if (await bcrypt.compare(newPassword, rows[0].password_hash)) return res.status(400).json({ error: 'Choose a new password different from your current password.' });
 
     const hash = await bcrypt.hash(newPassword, 12);
-    const client = await pool.connect();
+    const client = await database.connect();
     try {
       await client.query('BEGIN');
       await client.query('UPDATE users SET password_hash=$1 WHERE id=$2', [hash, req.session.user.id]);

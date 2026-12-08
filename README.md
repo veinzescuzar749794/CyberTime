@@ -32,12 +32,14 @@ Open http://localhost:5173. Vite proxies `/api` requests to the API on port 8080
 
 After applying the schema, sign in as an admin, open **Workstations**, add the cafe PCs, and configure the rate packages (for example 1 Hour, 3 Hours, or Night Rate) and prices from the approved cafe tariff. No Windows client installation or special Windows permissions are needed. Cashiers can start a paid session by assigning a patron, station, and package. Session packages are charged from the patron's balance when a session starts or is extended.
 
-Run the validation tests and production frontend build:
+Run the backend/API tests and production frontend build:
 
 ```powershell
 npm test
 npm run build
 ```
+
+`npm test` runs the Node.js built-in test runner (`node --test`), including route-level hardening and integration tests. The route tests use an isolated fake database and do not require live PostgreSQL or SMTP credentials. This repository uses Node/Express rather than Spring Boot, so `./mvnw test` does not apply.
 
 ### SMTP for password recovery
 
