@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   createRatePackage,
   createStation,
@@ -57,6 +57,8 @@ export default function OperationsPage({ user, users, onRefreshMembers }) {
   const [history, setHistory] = useState({ sessions: [], total: 0, page: 1, pageSize: 50 });
   const [historyError, setHistoryError] = useState('');
   const [historyLoading, setHistoryLoading] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
 
   async function refresh() {
     try {
@@ -96,6 +98,9 @@ export default function OperationsPage({ user, users, onRefreshMembers }) {
   }, []);
 
   async function perform(action, message, onSuccess) {
+    if (submittingRef.current) return null;
+    submittingRef.current = true;
+    setSubmitting(true);
     setError('');
     setNotice('');
     try {
@@ -109,6 +114,9 @@ export default function OperationsPage({ user, users, onRefreshMembers }) {
     } catch (requestError) {
       setError(requestError.message);
       return null;
+    } finally {
+      submittingRef.current = false;
+      setSubmitting(false);
     }
   }
 
@@ -123,32 +131,35 @@ export default function OperationsPage({ user, users, onRefreshMembers }) {
     if (result) form.reset();
   }
 
-  function submitPackage(event) {
+  async function submitPackage(event) {
     event.preventDefault();
-    const values = new FormData(event.currentTarget);
-    perform(() => createRatePackage({
+    const form = event.currentTarget;
+    const values = new FormData(form);
+    const result = await perform(() => createRatePackage({
       name: values.get('name'),
       durationMinutes: Number(values.get('durationMinutes')),
       price: values.get('price'),
     }), 'Rate package created.');
-    event.currentTarget.reset();
+    if (result) form.reset();
   }
 
-  function submitStart(event) {
+  async function submitStart(event) {
     event.preventDefault();
-    const values = new FormData(event.currentTarget);
-    perform(
+    const form = event.currentTarget;
+    const values = new FormData(form);
+    const result = await perform(
       () => startStationSession(values.get('stationId'), values.get('userId'), values.get('packageId')),
       'Session started and the package charge was recorded.',
     );
-    event.currentTarget.reset();
+    if (result) form.reset();
   }
 
-  function submitTopUp(event, stationId) {
+  async function submitTopUp(event, stationId) {
     event.preventDefault();
-    const values = new FormData(event.currentTarget);
-    perform(() => topUpStation(stationId, values.get('amount')), 'Cash top-up recorded for the active patron.');
-    event.currentTarget.reset();
+    const form = event.currentTarget;
+    const values = new FormData(form);
+    const result = await perform(() => topUpStation(stationId, values.get('amount')), 'Cash top-up recorded for the active patron.');
+    if (result) form.reset();
   }
 
   return <>
@@ -167,7 +178,7 @@ export default function OperationsPage({ user, users, onRefreshMembers }) {
         <form className="operations-form" onSubmit={submitStation}>
           <label>Station name<input required minLength="2" maxLength="80" name="pcName" placeholder="PC-01"/></label>
           <label>IPv4 address <span className="optional">(optional)</span><input name="ipAddress" inputMode="decimal" placeholder="192.168.1.101"/></label>
-          <button className="primary">Add workstation</button>
+          <button className="primary" disabled={submitting}>{submitting ? 'Saving…' : 'Add workstation'}</button>
         </form>
       </section>
       <section className="panel formpanel"><div className="panelhead"><div><h3>Configure time package</h3><p>Set the duration and PHP price before assigning sessions.</p></div></div>
@@ -175,7 +186,7 @@ export default function OperationsPage({ user, users, onRefreshMembers }) {
           <label>Package name<input required minLength="2" maxLength="40" name="name" placeholder="1 Hour"/></label>
           <label>Duration in minutes<input required type="number" min="1" max="1440" name="durationMinutes" placeholder="60"/></label>
           <label>Price (PHP)<input required type="number" min="0.01" step="0.01" name="price" placeholder="25.00"/></label>
-          <button className="primary">Add rate package</button>
+          <button className="primary" disabled={submitting}>{submitting ? 'Saving…' : 'Add rate package'}</button>
         </form>
         {rates.length > 0 && <div className="rate-list">{rates.map((rate) => <div className="rate-row" key={rate.id}><div><b>{rate.name}</b><span>{rate.durationMinutes} min · {'\u20b1'}{Number(rate.price).toFixed(2)} · {rate.enabled ? 'Enabled' : 'Disabled'}</span></div><button className="smallbutton" onClick={() => perform(
           () => updateRatePackage(rate.id, { name: rate.name, durationMinutes: rate.durationMinutes, price: rate.price, enabled: !rate.enabled }),
@@ -188,7 +199,7 @@ export default function OperationsPage({ user, users, onRefreshMembers }) {
         <label>Workstation<select name="stationId" required defaultValue=""><option value="" disabled>Select available</option>{floor.stations.filter((station) => station.status === 'AVAILABLE').map((station) => <option key={station.id} value={station.id}>{station.pcName}</option>)}</select></label>
         <label>Patron<select name="userId" required defaultValue=""><option value="" disabled>Select patron</option>{patrons.map((patron) => <option key={patron.id} value={patron.id}>{patron.username} · {'\u20b1'}{Number(patron.balance).toFixed(2)}</option>)}</select></label>
         <label>Time package<select name="packageId" required defaultValue=""><option value="" disabled>Select package</option>{rates.filter((rate) => rate.enabled).map((rate) => <option key={rate.id} value={rate.id}>{rate.name} · {rate.durationMinutes} min · {'\u20b1'}{Number(rate.price).toFixed(2)}</option>)}</select></label>
-        <button className="primary" disabled={!floor.stations.some((station) => station.status === 'AVAILABLE') || !patrons.length || !rates.some((rate) => rate.enabled)}>Start session</button>
+        <button className="primary" disabled={submitting || !floor.stations.some((station) => station.status === 'AVAILABLE') || !patrons.length || !rates.some((rate) => rate.enabled)}>{submitting ? 'Starting…' : 'Start session'}</button>
       </form>
     </section>
 
