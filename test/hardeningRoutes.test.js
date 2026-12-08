@@ -7,7 +7,7 @@ import profileRoutes from '../server/routes/profileRoutes.js';
 import sessionRoutes from '../server/routes/sessionRoutes.js';
 import { apiErrorHandler } from '../server/middleware/apiErrorHandler.js';
 
-function createDatabase({ balance = '100.00', stationMissing = false, failOn } = {}) {
+function createDatabase({ balance = '100.00', stationMissing = false, failOn, failQuery } = {}) {
   const calls = [];
   let connectCount = 0;
   return {
@@ -15,6 +15,7 @@ function createDatabase({ balance = '100.00', stationMissing = false, failOn } =
     get connectCount() { return connectCount; },
     async query(sql, values = []) {
       calls.push({ sql, values });
+      if (failQuery && sql.includes(failQuery)) throw new Error('simulated database failure with private details');
       if (sql.includes('FROM users WHERE id = $1')) {
         return {
           rows: [{
@@ -219,4 +220,16 @@ test('hides internal exception details from API responses', async () => {
   assert.equal(response.status, 500);
   assert.equal(body.error, 'Unexpected server error. Please try again.');
   assert.equal(JSON.stringify(body).includes('private SQL details'), false);
+});
+
+test('handles database outage without exposing internal error details', async () => {
+  const database = createDatabase({ failQuery: 'FROM sessions s' });
+  const response = await request(createTestApp(database), '/api/sessions/me', {
+    headers: patronHeaders,
+  });
+  const body = await response.json();
+
+  assert.equal(response.status, 500);
+  assert.equal(body.error, 'Unexpected server error. Please try again.');
+  assert.equal(JSON.stringify(body).includes('private details'), false);
 });
