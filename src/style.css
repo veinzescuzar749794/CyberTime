@@ -578,3 +578,4 @@ td small { display: block; margin-top: 3px; color: #74839a; font-size: 9px; }
   .pill { padding: 7px 9px; }
   .panelhead { padding: 15px; }
 }
+.not-found-page{min-height:100vh;display:grid;place-items:center;padding:24px;background:#0b1220;color:#f4f7fb;text-align:center}.not-found-page>div{max-width:480px}.not-found-page h1{margin:12px 0}.not-found-page p{color:#aab8ca;margin-bottom:24px}.not-found-page .primary{display:inline-block;text-decoration:none}

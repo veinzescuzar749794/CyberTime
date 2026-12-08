@@ -11,6 +11,11 @@ export default function App() {
   const [resetToken,setResetToken]=useState(()=>new URLSearchParams(window.location.search).get('reset_token'));
   const [authStartMode]=useState(()=>new URLSearchParams(window.location.search).get('auth')==='forgot'?'forgot':'login');
   const [authMessage,setAuthMessage]=useState('');
+  useEffect(()=>{
+    function handleExpiredSession(){setUser(null);setUsers([]);setView('overview');setAuthMessage('Your session expired. Please sign in again.')}
+    window.addEventListener('cybertime:session-expired',handleExpiredSession);
+    return ()=>window.removeEventListener('cybertime:session-expired',handleExpiredSession);
+  },[]);
   async function refreshMembers(){if(user&&['CASHIER','ADMIN'].includes(user.role))setUsers(await listMembers())}
   useEffect(()=>{getCurrentUser().then(({user:current})=>setUser(current)).catch(()=>{});},[]);
   useEffect(()=>{if(user&&['CASHIER','ADMIN'].includes(user.role))refreshMembers().catch(e=>setError(e.message));},[user?.id]);
@@ -24,6 +29,7 @@ export default function App() {
   async function logout(){try{await signOut()}finally{setUser(null);setUsers([]);setView('overview')}}
   async function completeReset(token,password,confirm){return submitPasswordReset(token,password,confirm)}
   function cancelReset(){window.history.replaceState({},'',window.location.pathname);setResetToken(null)}
+  if(window.location.pathname!=='/')return <main className="not-found-page"><div><div className="eyebrow">404 · NOT FOUND</div><h1>This page does not exist.</h1><p>Check the address or return to CyberTime.</p><a className="primary" href="/">Return to CyberTime</a></div></main>;
   if(resetToken)return <ResetPasswordPage token={resetToken} onComplete={completeReset} onBack={cancelReset}/>;
   if(!user)return <AuthPage onSubmit={authenticate} onForgot={requestPasswordReset} initialMessage={authMessage} initialMode={authStartMode}/>;
   return <DashboardPage user={user} users={users} view={view} setView={setView} error={error} setError={setError} notice={notice} setNotice={setNotice} onCreateMember={registerMember} onRefresh={refreshMembers} onTopUp={topUp} onLogout={logout} onSaveProfile={saveOwnProfile} onChangePassword={changeOwnPassword} onBalanceChange={updateOwnBalance}/>;
