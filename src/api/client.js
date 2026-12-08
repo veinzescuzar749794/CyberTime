@@ -16,6 +16,7 @@ export async function apiRequest(path, options = {}) {
     '/api/auth/register',
     '/api/auth/forgot-password',
     '/api/auth/reset-password',
+    '/api/auth/me',
   ].includes(path)) {
     window.dispatchEvent(new Event('cybertime:session-expired'));
   }
