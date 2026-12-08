@@ -4,6 +4,10 @@ import { config } from '../config/env.js';
 export const pool = new pg.Pool({
   connectionString: config.databaseUrl,
   ssl: config.databaseSsl ? { rejectUnauthorized: false } : undefined,
+  connectionTimeoutMillis: 10_000,
+  idleTimeoutMillis: 30_000,
+  query_timeout: 15_000,
+  statement_timeout: 15_000,
 });
 
 pool.on('error', (error) => {
