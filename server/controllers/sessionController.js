@@ -3,8 +3,10 @@ import { isIP } from 'node:net';
 import { isPositiveId, moneyFromCents, parseMoneyCents, parseRatePackage } from '../utils/billing.js';
 import { parseSessionHistoryQuery } from '../utils/sessionHistory.js';
 
+const databaseFor = (req) => req.app.locals.database || pool;
+
 export async function listPackages(req, res) {
-  const { rows } = await pool.query(
+  const { rows } = await databaseFor(req).query(
     `SELECT id, name, duration_minutes, price, enabled FROM rate_packages
      WHERE ($1::boolean = false OR enabled = true)
      ORDER BY duration_minutes, name`,
@@ -14,7 +16,7 @@ export async function listPackages(req, res) {
 }
 
 export async function getMySession(req, res) {
-  const { rows } = await pool.query(
+  const { rows } = await databaseFor(req).query(
     `SELECT s.id, s.pc_id AS "computerId", c.pc_name AS "computerName",
             s.rate_package_id AS "ratePackageId", s.rate_name AS "rateName",
             s.started_at AS "startedAt", s.ends_at AS "endsAt", now() AS "serverNow",
@@ -38,7 +40,7 @@ export async function createPackage(req, res) {
   const values = parseRatePackage(req.body);
   if (!values) return res.status(400).json({ error: 'Enter a package name, duration from 1 to 1440 minutes, and a valid price.' });
   try {
-    const { rows } = await pool.query(
+    const { rows } = await databaseFor(req).query(
       'INSERT INTO rate_packages(name, duration_minutes, price) VALUES($1,$2,$3) RETURNING id,name,duration_minutes,price,enabled',
       [values.name, values.durationMinutes, values.price],
     );
@@ -56,7 +58,7 @@ export async function updatePackage(req, res) {
   const values = parseRatePackage(req.body);
   if (!values || typeof req.body?.enabled !== 'boolean') return res.status(400).json({ error: 'Enter a valid package name, duration, price, and enabled status.' });
   try {
-    const { rows } = await pool.query(
+    const { rows } = await databaseFor(req).query(
       `UPDATE rate_packages SET name=$1,duration_minutes=$2,price=$3,enabled=$4
        WHERE id=$5 RETURNING id,name,duration_minutes,price,enabled`,
       [values.name, values.durationMinutes, values.price, req.body.enabled, req.params.id],
@@ -71,9 +73,10 @@ export async function updatePackage(req, res) {
   }
 }
 
-export async function getOperationsOverview(_req, res) {
+export async function getOperationsOverview(req, res) {
+  const database = databaseFor(req);
   const [stationResult, revenueResult] = await Promise.all([
-    pool.query(
+    database.query(
       `SELECT c.id, c.pc_name AS "pcName", c.ip_address AS "ipAddress", c.status AS "configuredStatus",
               s.id AS "sessionId", s.user_id AS "userId", u.username,
               s.rate_name AS "rateName", s.ends_at AS "endsAt",
@@ -84,7 +87,7 @@ export async function getOperationsOverview(_req, res) {
        LEFT JOIN users u ON u.id = s.user_id
        ORDER BY c.pc_name`,
     ),
-    pool.query(
+    database.query(
       `SELECT
          COALESCE(SUM(amount) FILTER (WHERE direction='CREDIT' AND entry_type='TOP_UP' AND payment_method='CASH'), 0) AS cash_topups,
          COALESCE(SUM(amount) FILTER (WHERE direction='DEBIT'), 0) AS session_charges,
@@ -117,9 +120,10 @@ export async function listSessionHistory(req, res) {
   const sessionDateFilter = `s.started_at >= ($1::date::timestamp AT TIME ZONE 'Asia/Manila')
                              AND s.started_at < (($2::date + INTERVAL '1 day') AT TIME ZONE 'Asia/Manila')`;
   const offset = (filters.page - 1) * filters.pageSize;
+  const database = databaseFor(req);
   const [countResult, historyResult] = await Promise.all([
-    pool.query(`SELECT COUNT(*)::int AS total FROM sessions WHERE ${dateFilter}`, [filters.from, filters.to]),
-    pool.query(
+    database.query(`SELECT COUNT(*)::int AS total FROM sessions WHERE ${dateFilter}`, [filters.from, filters.to]),
+    database.query(
       `SELECT s.id, s.status, s.rate_name AS "rateName",
               s.started_at AS "startedAt", s.ended_at AS "endedAt",
               s.end_reason AS "endReason", u.username AS "patronUsername",
@@ -155,7 +159,7 @@ export async function createStation(req, res) {
     return res.status(400).json({ error: 'Enter a station name and a valid optional IPv4 address.' });
   }
   try {
-    const { rows } = await pool.query(
+    const { rows } = await databaseFor(req).query(
       'INSERT INTO computers(pc_name,ip_address) VALUES($1,$2) RETURNING id,pc_name,ip_address,status',
       [pcName, ipAddress || null],
     );
@@ -177,7 +181,7 @@ export async function startSession(req, res) {
     return res.status(400).json({ error: 'Select a valid station, patron, and rate package.' });
   }
 
-  const client = await pool.connect();
+  const client = await databaseFor(req).connect();
   try {
     await client.query('BEGIN');
     const station = await client.query('SELECT id,status FROM computers WHERE id=$1 FOR UPDATE', [stationId]);
@@ -236,7 +240,7 @@ export async function extendMySession(req, res) {
   const { packageId } = req.body || {};
   if (!isPositiveId(String(packageId ?? ''))) return res.status(400).json({ error: 'Select a valid rate package.' });
   const userId = req.session.user.id;
-  const client = await pool.connect();
+  const client = await databaseFor(req).connect();
   try {
     await client.query('BEGIN');
     const activeSession = await client.query(
@@ -286,7 +290,7 @@ export async function topUpStation(req, res) {
   const { stationId } = req.params;
   const amountCents = parseMoneyCents(req.body?.amount);
   if (!isPositiveId(stationId) || !amountCents || amountCents <= 0) return res.status(400).json({ error: 'Enter a valid cash top-up amount.' });
-  const client = await pool.connect();
+  const client = await databaseFor(req).connect();
   try {
     await client.query('BEGIN');
     const activeSession = await client.query(
@@ -326,7 +330,7 @@ export async function topUpStation(req, res) {
 export async function endStationSession(req, res) {
   const { stationId } = req.params;
   if (!isPositiveId(stationId)) return res.status(400).json({ error: 'Invalid station ID.' });
-  const { rows } = await pool.query(
+  const { rows } = await databaseFor(req).query(
     `UPDATE sessions SET status='ENDED',ended_at=now(),ended_by=$2,end_reason='STAFF'
      WHERE pc_id=$1 AND status='ACTIVE'
      RETURNING id,user_id,pc_id`,
